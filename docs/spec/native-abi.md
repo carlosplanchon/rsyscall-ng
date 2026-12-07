@@ -22,7 +22,7 @@ client with its own `ffi`, i.e. with the layout of the client's host
 `python/rsyscall/tasks/stdin_bootstrap.py:98`, `python/rsyscall/tasks/stub.py:139`), so a
 helper executable MUST produce the x86-64 layouts of `abi-layouts.generated.md` even when it runs
 on another host (`python/rsyscall/tasks/ssh.py:263-267`). All integers on the wire and in memory
-images are two's complement (`python/rsyscall/tasks/connection.py:35-38`,
+images are two's complement (`python/rsyscall/tasks/connection.py:36-39`,
 `python/rsyscall/near/sysif.py:206-210`).
 
 ## 2. Build contract
@@ -117,7 +117,7 @@ the stack. These are platform facts, not requirements derived from `python/`.
 
 Declared `int (*const rsyscall_server)(const int infd, const int outfd)` (`python/ffibuilder.py:1237`).
 It MUST implement the server loop of `wire-protocol.md` §3 on `infd`/`outfd`, and MUST return
-when the connection ends as specified in `wire-protocol.md` §10 (`python/rsyscall/tasks/connection.py:112-123`,
+when the connection ends as specified in `wire-protocol.md` §10 (`python/rsyscall/tasks/connection.py:113-124`,
 `python/rsyscall/near/sysif.py:166-178`). Its return value is Unspecified in v0 (Recommended
 default: 0 on EOF, non-zero on a read or write error). It is entered through the trampoline in a
 freshly cloned process with `rdi = rsi = ` the remote-side socket
@@ -143,7 +143,7 @@ but Python never calls it; it only places its address in a stack image
 entry is therefore fixed by the trampoline arguments, not by the cdef arity: `rdi` = the address of
 the 32-bit futex word (`futex_pointer.near + offsetof(struct futex_node, futex)`) and `rsi` = the
 value the word is expected to hold, which the client sets to 1 (`python/rsyscall/tasks/clone.py:55-58`,
-`python/rsyscall/tasks/clone.py:110`, `python/rsyscall/loader.py:62-77`). The helper MUST read
+`python/rsyscall/tasks/clone.py:113`, `python/rsyscall/loader.py:62-77`). The helper MUST read
 both registers and MUST ignore the one-parameter prototype (`python/rsyscall/tasks/clone.py:55-58`).
 
 The helper is cloned with `CLONE_VM|CLONE_FILES|SIGCHLD` (plus `CLONE_PARENT` when the monitor
@@ -158,7 +158,7 @@ order (`python/rsyscall/tasks/clone.py:40-44`, `python/rsyscall/tasks/clone.py:6
 2. stop itself with `SIGSTOP` before touching the futex word, and MUST NOT exit before stopping
    (`python/rsyscall/tasks/clone.py:64-66`); `SIGSTOP` is required because it cannot be blocked
    and the helper inherits the parent's signal mask, in which the client keeps `SIGCHLD` blocked
-   (`python/rsyscall/monitor.py:254`, `python/rsyscall/tasks/clone.py:160`);
+   (`python/rsyscall/monitor.py:254`, `python/rsyscall/tasks/clone.py:163`);
 3. MUST NOT read or write its stack after stopping, since the client may free it once it has seen
    the stop (`python/rsyscall/tasks/clone.py:62-63`, `python/rsyscall/tasks/clone.py:69`);
 4. after `SIGCONT`, call `futex(addr, FUTEX_WAIT, expected, NULL)` (`python/rsyscall/tasks/clone.py:40-44`,
@@ -166,7 +166,7 @@ order (`python/rsyscall/tasks/clone.py:40-44`, `python/rsyscall/tasks/clone.py:6
 5. terminate when the wait returns 0 (woken by the kernel's `CLONE_CHILD_CLEARTID` wake, §6) or
    fails with `EAGAIN` (the word no longer holds `expected`), because the client waits for its
    exit as the signal that the monitored process is gone (`python/rsyscall/tasks/clone.py:42-44`,
-   `python/rsyscall/tasks/clone.py:123-130`).
+   `python/rsyscall/tasks/clone.py:126-133`).
 
 Handling of `EINTR` and of a wake-up after which the word still holds `expected` is Unspecified
 in v0 (Recommended default: re-read the word and wait again while it still equals `expected`;
@@ -244,7 +244,7 @@ where the image starts and that the image address is a multiple of 16
 (`python/rsyscall/handle/process.py:274-280`). Trampoline-entered code MUST fit its stack usage
 into the bytes below the image: at most 4032 bytes are usable and at least 4017 are guaranteed,
 with no guard page (`python/rsyscall/tasks/clone.py:108`, `python/rsyscall/handle/pointer.py:236-237`,
-`python/rsyscall/memory/ram.py:132`). Implementations SHOULD stay well under 2 KiB of peak stack
+`python/rsyscall/memory/ram.py:137`). Implementations SHOULD stay well under 2 KiB of peak stack
 usage (`python/rsyscall/tasks/clone.py:108`).
 
 Byte image for `rsyscall_server(7, 7)` with the trampoline at `0x7f0000002000` and the server at
@@ -273,20 +273,20 @@ MUST be prepared to be started by exactly this call (`python/rsyscall/sched.py:1
 | `flags` | caller flags `|` `CLONE_VM` `|` `CLONE_CHILD_CLEARTID` `|` `SIGCHLD`, plus `CLONE_PARENT` when the cloning task is not the monitoring task | `python/rsyscall/tasks/clone.py:99-101`, `python/rsyscall/monitor.py:300-302` |
 | `child_stack` | address of the stack image (§4), 16-byte aligned | `python/rsyscall/handle/process.py:274-275`, `python/rsyscall/handle/process.py:286` |
 | `ptid` | 0 | `python/rsyscall/monitor.py:302`, `python/rsyscall/sched.py:145-146` |
-| `ctid` | address of the `FutexNode` + `offsetof(struct futex_node, futex)` (= node + 8) | `python/rsyscall/handle/process.py:286-288`, `python/rsyscall/tasks/clone.py:114` |
+| `ctid` | address of the `FutexNode` + `offsetof(struct futex_node, futex)` (= node + 8) | `python/rsyscall/handle/process.py:286-288`, `python/rsyscall/tasks/clone.py:117` |
 | `newtls` | 0, so no TLS is set up for the child | `python/rsyscall/monitor.py:302`, `python/rsyscall/sched.py:149-150` |
 
 `CLONE_VM` and `CLONE_CHILD_CLEARTID` are always present ("These flags are mandatory",
 `python/rsyscall/tasks/clone.py:99-101`). The caller MAY add sharing flags such as `CLONE_FILES`
 (the default child of `Process.clone` is unshared, a `CLONE.FILES` child shares the fd table) or
 namespace flags such as `CLONE_NEWPID`/`CLONE_NEWUSER`, so the server MUST work both with a shared
-and with a copied fd table (`python/rsyscall/thread.py:271-278`, `python/rsyscall/tasks/clone.py:150-153`,
-`python/rsyscall/tests/test_clone.py:18`). The persistent server is cloned with
+and with a copied fd table (`python/rsyscall/thread.py:271-278`, `python/rsyscall/tasks/clone.py:153-156`,
+`python/rsyscall/tests/test_clone.py:33`). The persistent server is cloned with
 `CLONE_FILES|CLONE_FS|CLONE_SIGHAND` plus the mandatory flags (`python/rsyscall/tasks/persistent.py:291`).
 
 The server child MUST be cloned before its futex helper, and the client relies on that order for
-`unshare(NEWPID)` and `ns_last_pid` manipulation (`python/rsyscall/tasks/clone.py:111-114`,
-`python/rsyscall/tasks/clone.py:122`). The helper's own `clone` uses `CLONE_VM|CLONE_FILES|SIGCHLD`
+`unshare(NEWPID)` and `ns_last_pid` manipulation (`python/rsyscall/tasks/clone.py:114-117`,
+`python/rsyscall/tasks/clone.py:125`). The helper's own `clone` uses `CLONE_VM|CLONE_FILES|SIGCHLD`
 (plus `CLONE_PARENT` when required), its own 4096-byte image and no `ctid`
 (`python/rsyscall/tasks/clone.py:59-61`, `python/rsyscall/monitor.py:300-302`). The exact flag
 values are recorded in vector `clone_args`.
@@ -302,16 +302,16 @@ Because the server process may share its fd table with others, the client cannot
 remote socket being closed when the process exits or execs; instead it uses the `ctid` futex: the
 kernel clears the word and wakes a waiter on exit or exec, the helper exits, and the client shuts
 down the access-side socket so its pending reads see EOF (`python/rsyscall/tasks/clone.py:85-96`,
-`python/rsyscall/tasks/clone.py:115-143`). The pieces native code MUST honour
-(`python/rsyscall/tasks/clone.py:110`, `python/rsyscall/tasks/clone.py:122-130`):
+`python/rsyscall/tasks/clone.py:118-146`). The pieces native code MUST honour
+(`python/rsyscall/tasks/clone.py:113`, `python/rsyscall/tasks/clone.py:125-133`):
 
 | element | value | source |
 |---|---|---|
-| `FutexNode` written before `clone` | `next = NULL`, `futex = 1`, 4 bytes of zero tail padding (vector `futex_node`) | `python/rsyscall/tasks/clone.py:110`, `python/rsyscall/linux/futex.py:23-32` |
+| `FutexNode` written before `clone` | `next = NULL`, `futex = 1`, 4 bytes of zero tail padding (vector `futex_node`); allocated with the struct's 8-byte alignment, so the futex word is aligned as `FUTEX_WAIT` requires | `python/rsyscall/tasks/clone.py:110-113`, `python/rsyscall/linux/futex.py:23-32` |
 | `ctid` | address of `futex` inside the node (node + 8) | `python/rsyscall/handle/process.py:286-288` |
 | kernel action | on exit or exec of the child, clear the word and `FUTEX_WAKE` one waiter | `python/rsyscall/tasks/clone.py:90-92` |
 | helper | waits with `futex(addr, FUTEX_WAIT, 1)`, exits when woken (§3.4) | `python/rsyscall/tasks/clone.py:40-44` |
-| client | `waitpid` on the helper, then `shutdown(SHUT_RDWR)` on the access socket, closed once epoll has reported the hangup | `python/rsyscall/tasks/clone.py:123-143` |
+| client | `waitpid` on the helper, then `shutdown(SHUT_RDWR)` on the access socket, closed once epoll has reported the hangup | `python/rsyscall/tasks/clone.py:126-146` |
 
 The server MUST NOT write to the futex word or wake the futex itself; the only legitimate wake
 is the kernel's on exit or exec (`python/rsyscall/tasks/clone.py:90-96`). The stack image, its
@@ -330,13 +330,14 @@ but no bootstrap or clone path uses it (`python/rsyscall/linux/futex.py:58-69`).
 ## 7. Memory model
 
 Rationale: all addresses exchanged with native code are absolute addresses in the process that
-executes them (`python/rsyscall/loader.py:122-127`, `python/rsyscall/tasks/connection.py:35-38`).
+executes them (`python/rsyscall/loader.py:122-127`, `python/rsyscall/tasks/connection.py:36-39`).
 The client allocates everything it hands to native code, stacks, futex nodes and syscall
 arguments alike, from one 4 GiB `mmap(PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANONYMOUS)` arena per
 bootstrapped or local process (`python/rsyscall/memory/allocator.py:293-298`,
 `python/rsyscall/memory/allocator.py:332-334`, `python/rsyscall/sys/mman.py:87-93`), inherited by
-clones (`python/rsyscall/tasks/clone.py:171`); allocations use alignment 1 and no guard pages
-(`python/rsyscall/memory/ram.py:132`), and freed pages are returned with `MADV_REMOVE`
+clones (`python/rsyscall/tasks/clone.py:174`); allocations are byte-aligned unless the caller asks
+for more, as it does for the futex node, and have no guard pages (`python/rsyscall/memory/ram.py:137`,
+`python/rsyscall/tasks/clone.py:113`), and freed pages are returned with `MADV_REMOVE`
 (`python/rsyscall/memory/allocator.py:171-205`), so memory freed by the client may read as zero or
 be repurposed at any later time.
 
@@ -370,14 +371,14 @@ call libc functions that do (`python/rsyscall/tasks/local.py:121-128`).
 The stack budget is the client's 4096-byte allocation minus the 64-byte image and up to 15 bytes
 of alignment slack, with no guard page (§4; `python/rsyscall/tasks/clone.py:108-109`,
 `python/rsyscall/handle/pointer.py:236-237`). Trampoline-entered code MUST NOT exceed it and
-MUST NOT assume a stack overflow would be detected (`python/rsyscall/memory/ram.py:132`).
+MUST NOT assume a stack overflow would be detected (`python/rsyscall/memory/ram.py:137`).
 
 Signal dispositions and the signal mask are inherited from the parent (the client keeps `SIGCHLD`
 blocked and propagates its tracked mask to the child task, `python/rsyscall/monitor.py:254`,
-`python/rsyscall/tasks/clone.py:160`); handlers installed by the parent may run in the child
+`python/rsyscall/tasks/clone.py:163`); handlers installed by the parent may run in the child
 (`python/rsyscall/tasks/local.py:121-128`). Native code MUST NOT change signal dispositions or the
 signal mask of the process, since the client tracks and manipulates both itself
-(`python/rsyscall/tasks/clone.py:160`, `python/rsyscall/signal.py:279-288`), and MUST NOT depend
+(`python/rsyscall/tasks/clone.py:163`, `python/rsyscall/signal.py:279-288`), and MUST NOT depend
 on any particular disposition being inherited (`wire-protocol.md` §10 on `SIGPIPE`;
 `python/rsyscall/tasks/persistent.py:16-22`).
 
@@ -386,4 +387,4 @@ so native code MUST NOT write outside its own stack, the memory the client told 
 (memory writes, `wire-protocol.md` §5) and the results of the syscalls it was asked to perform
 (`python/rsyscall/near/sysif.py:101-111`). It MUST NOT close or modify file descriptors on its own
 initiative, because the fd table may be shared and the client tracks every descriptor
-(`python/rsyscall/tasks/clone.py:150-153`, `python/rsyscall/handle/fd.py:234-247`).
+(`python/rsyscall/tasks/clone.py:153-156`, `python/rsyscall/handle/fd.py:234-247`).

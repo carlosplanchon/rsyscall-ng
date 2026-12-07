@@ -87,7 +87,7 @@ here is a requirement; the requirements are in `wire-protocol.md`, `native-abi.m
   default `SIGPIPE` disposition, i.e. one bootstrapped by a helper executable rather than cloned
   from CPython (which ignores `SIGPIPE`); `test_persistent.py::test_ssh_same` showed it with the Rust
   helpers and would with the C ones under the same timing. The client now requests it with
-  `MSG_NOSIGNAL` (`python/rsyscall/tasks/connection.py:186`, `wire-protocol.md` §7); servers execute
+  `MSG_NOSIGNAL` (`python/rsyscall/tasks/connection.py:187`, `wire-protocol.md` §7); servers execute
   the flags verbatim, so the wire format is unchanged.
 - `futex_memfd` is passed by the stub client and reported by two describe structs but never used
   (`python/rsyscall/tasks/stub.py:182-183`); dropping it (or defining what the memfd is for) would
@@ -150,16 +150,16 @@ here is a requirement; the requirements are in `wire-protocol.md`, `native-abi.m
   stack and the futex to the task's allocator. That is one socket and one mapping per process ever
   spawned (300 spawns: 300 more sockets, about 300 more mappings), so a long-lived parent runs out of file
   descriptors. The mapping is gone, and the monitor now closes the socket as well, once epoll has
-  reported the hangup its shutdown causes (`python/rsyscall/tasks/clone.py:131-141`): taking the
+  reported the hangup its shutdown causes (`python/rsyscall/tasks/clone.py:134-144`): taking the
   fd off the epollfd before that event would lose it, and with it the wakeup of whoever waits on
   the connection, exec included. `close_interface` leaves an already closed end alone
-  (`python/rsyscall/tasks/connection.py:112-123`). A closed connection is no longer referenced by
+  (`python/rsyscall/tasks/connection.py:113-124`). A closed connection is no longer referenced by
   the epoller, so its loops are garbage-collected with the rest of the dead process; finalizers in
   that same garbage, such as `Pointer.__del__` returning memory, could then resume a finished
   loop (`RuntimeError: cannot reuse already awaited coroutine`, in `test_clone.py::test_nest_exec`),
   so a request made once a loop has ended fails with `SyscallSendError` instead
-  (`python/rsyscall/tasks/connection.py:199-211`, `python/rsyscall/tasks/connection.py:213-217`,
-  `python/rsyscall/tasks/connection.py:254-258`). `test_clone.py::TestCloneCleanup` checks that
+  (`python/rsyscall/tasks/connection.py:200-212`, `python/rsyscall/tasks/connection.py:214-218`,
+  `python/rsyscall/tasks/connection.py:303-307`). `test_clone.py::TestCloneCleanup` checks that
   spawning leaves no fds and no mappings behind. The requests a server receives are unchanged.
 - A child that has not exec'd outlives its parent. The futex helper of every clone shares the
   parent's fd table (`python/rsyscall/tasks/clone.py:61`), so when the parent dies the helper keeps

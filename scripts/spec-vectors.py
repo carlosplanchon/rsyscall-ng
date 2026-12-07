@@ -75,30 +75,30 @@ def pure_vectors() -> list[dict]:
     req = struct.pack(FMT_REQUEST, SYS_write, 1, 0x1000, 12, 0, 0, 0)
     add("request_write", [req[0:8], req[8:16], req[16:24], req[24:32], req[32:56]],
         "struct rsyscall_syscall for write(1, 0x1000, 12): sys=1 | arg1=1 | arg2=0x1000 | arg3=12 | arg4..arg6=0 (unused arguments are sent as 0)",
-        ["python/rsyscall/tasks/connection.py:35-38", "python/ffibuilder.py:1251-1254", "python/rsyscall/near/sysif.py:43"],
+        ["python/rsyscall/tasks/connection.py:36-39", "python/ffibuilder.py:1251-1254", "python/rsyscall/near/sysif.py:43"],
         "struct.pack('<7q', 1, 1, 0x1000, 12, 0, 0, 0)")
     req = struct.pack(FMT_REQUEST, SYS_openat, AT_FDCWD, 0x2000, 0, 0, 0, 0)
     add("request_negative_arg", [req[0:8], req[8:16], req[16:24], req[24:56]],
         "openat(AT_FDCWD=-100, 0x2000, 0, 0): sys=257 | arg1=-100 as two's-complement int64 | arg2=0x2000 | arg3..arg6=0",
-        ["python/rsyscall/tasks/connection.py:35-38", "python/rsyscall/unistd/exec.py:19-22"],
+        ["python/rsyscall/tasks/connection.py:36-39", "python/rsyscall/unistd/exec.py:19-22"],
         "struct.pack('<7q', 257, -100, 0x2000, 0, 0, 0, 0)")
     req = struct.pack(FMT_REQUEST, SYS_recvfrom, 14, 0x7f0000003000, 44, MSG_WAITALL, 0, 0)
     add("request_memory_write", [req[0:8], req[8:16], req[16:24], req[24:32], req[32:40], req[40:56]],
         "memory write into the server process: recvfrom(server_fd=14, dest=0x7f0000003000, len=44, MSG_WAITALL=0x100, 0, 0); the 44 raw bytes follow this request on the same stream and the response is 44",
-        ["python/rsyscall/tasks/connection.py:158-168", "python/rsyscall/sys/socket.py:592-600", "python/rsyscall/sys/socket.py:679-681"],
+        ["python/rsyscall/tasks/connection.py:159-169", "python/rsyscall/sys/socket.py:592-600", "python/rsyscall/sys/socket.py:679-681"],
         "struct.pack('<7q', 45, 14, 0x7f0000003000, 44, 0x100, 0, 0)")
     req = struct.pack(FMT_REQUEST, SYS_sendto, 14, 0x7f0000003000, 44, 0, 0, 0)
     add("request_memory_read", [req[0:8], req[8:16], req[16:24], req[24:32], req[32:56]],
         "memory read from the server process: sendto(server_fd=14, src=0x7f0000003000, len=44, flags=0, 0, 0); the server-to-client stream then carries the 44 bytes followed by the response 44",
-        ["python/rsyscall/tasks/connection.py:179-188", "python/rsyscall/sys/socket.py:602-610", "python/rsyscall/sys/socket.py:683-685"],
+        ["python/rsyscall/tasks/connection.py:180-189", "python/rsyscall/sys/socket.py:602-610", "python/rsyscall/sys/socket.py:683-685"],
         "struct.pack('<7q', 44, 14, 0x7f0000003000, 44, 0, 0, 0)")
     add("response_ok", [struct.pack(FMT_RESPONSE, 12)],
         "response for a syscall that returned 12: the raw kernel return value as int64",
-        ["python/rsyscall/tasks/connection.py:69-76", "python/rsyscall/near/sysif.py:206-210"],
+        ["python/rsyscall/tasks/connection.py:70-77", "python/rsyscall/near/sysif.py:206-210"],
         "struct.pack('<q', 12)")
     add("response_enoent", [struct.pack(FMT_RESPONSE, -2)],
         "response for a syscall that failed with ENOENT: -2 as two's-complement int64; the client raises OSError(2)",
-        ["python/rsyscall/tasks/connection.py:74-76", "python/rsyscall/near/sysif.py:206-210"],
+        ["python/rsyscall/tasks/connection.py:75-77", "python/rsyscall/near/sysif.py:206-210"],
         "struct.pack('<q', -2)")
 
     # --- native ABI --------------------------------------------------------------------
@@ -115,11 +115,11 @@ def pure_vectors() -> list[dict]:
     node = struct.pack(FMT_FUTEX_NODE, 0, 1)
     add("futex_node", [node[0:8], node[8:12], node[12:16]],
         "FutexNode(next=None, futex=1) as written before clone: next=NULL | futex=1 (uint32) | 4 bytes of tail padding (zero)",
-        ["python/rsyscall/linux/futex.py:23-32", "python/rsyscall/tasks/clone.py:116", "python/ffibuilder.py:1349-1356"],
+        ["python/rsyscall/linux/futex.py:23-32", "python/rsyscall/tasks/clone.py:113", "python/ffibuilder.py:1349-1356"],
         "struct.pack('<QI4x', 0, 1)")
     add("clone_args", None,
         "arguments of the raw clone syscall issued by the client, in argument order (flags, child_stack, ptid, ctid, newtls)",
-        ["python/rsyscall/sched.py:139-151", "python/rsyscall/tasks/clone.py:101-103", "python/rsyscall/tasks/clone.py:63",
+        ["python/rsyscall/sched.py:139-151", "python/rsyscall/tasks/clone.py:101-103", "python/rsyscall/tasks/clone.py:61",
          "python/rsyscall/tasks/persistent.py:291", "python/rsyscall/monitor.py:300-302", "python/rsyscall/handle/process.py:277-279"],
         "constants of linux/sched.h on x86-64 (cross-checked with rsyscall._raw.lib in venv mode)",
         json_value={

@@ -5,7 +5,7 @@
       "hex": "01 00 00 00 00 00 00 00 | 01 00 00 00 00 00 00 00 | 00 10 00 00 00 00 00 00 | 0c 00 00 00 00 00 00 00 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
       "meaning": "struct rsyscall_syscall for write(1, 0x1000, 12): sys=1 | arg1=1 | arg2=0x1000 | arg3=12 | arg4..arg6=0 (unused arguments are sent as 0)",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:35-38",
+        "python/rsyscall/tasks/connection.py:36-39",
         "python/ffibuilder.py:1251-1254",
         "python/rsyscall/near/sysif.py:43"
       ],
@@ -16,7 +16,7 @@
       "hex": "01 01 00 00 00 00 00 00 | 9c ff ff ff ff ff ff ff | 00 20 00 00 00 00 00 00 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
       "meaning": "openat(AT_FDCWD=-100, 0x2000, 0, 0): sys=257 | arg1=-100 as two's-complement int64 | arg2=0x2000 | arg3..arg6=0",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:35-38",
+        "python/rsyscall/tasks/connection.py:36-39",
         "python/rsyscall/unistd/exec.py:19-22"
       ],
       "generator": "struct.pack('<7q', 257, -100, 0x2000, 0, 0, 0, 0)"
@@ -26,7 +26,7 @@
       "hex": "2d 00 00 00 00 00 00 00 | 0e 00 00 00 00 00 00 00 | 00 30 00 00 00 7f 00 00 | 2c 00 00 00 00 00 00 00 | 00 01 00 00 00 00 00 00 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
       "meaning": "memory write into the server process: recvfrom(server_fd=14, dest=0x7f0000003000, len=44, MSG_WAITALL=0x100, 0, 0); the 44 raw bytes follow this request on the same stream and the response is 44",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:158-168",
+        "python/rsyscall/tasks/connection.py:159-169",
         "python/rsyscall/sys/socket.py:592-600",
         "python/rsyscall/sys/socket.py:679-681"
       ],
@@ -37,7 +37,7 @@
       "hex": "2c 00 00 00 00 00 00 00 | 0e 00 00 00 00 00 00 00 | 00 30 00 00 00 7f 00 00 | 2c 00 00 00 00 00 00 00 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
       "meaning": "memory read from the server process: sendto(server_fd=14, src=0x7f0000003000, len=44, flags=0, 0, 0); the server-to-client stream then carries the 44 bytes followed by the response 44",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:179-188",
+        "python/rsyscall/tasks/connection.py:180-189",
         "python/rsyscall/sys/socket.py:602-610",
         "python/rsyscall/sys/socket.py:683-685"
       ],
@@ -48,7 +48,7 @@
       "hex": "0c 00 00 00 00 00 00 00",
       "meaning": "response for a syscall that returned 12: the raw kernel return value as int64",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:69-76",
+        "python/rsyscall/tasks/connection.py:70-77",
         "python/rsyscall/near/sysif.py:206-210"
       ],
       "generator": "struct.pack('<q', 12)"
@@ -58,7 +58,7 @@
       "hex": "fe ff ff ff ff ff ff ff",
       "meaning": "response for a syscall that failed with ENOENT: -2 as two's-complement int64; the client raises OSError(2)",
       "derived_from": [
-        "python/rsyscall/tasks/connection.py:74-76",
+        "python/rsyscall/tasks/connection.py:75-77",
         "python/rsyscall/near/sysif.py:206-210"
       ],
       "generator": "struct.pack('<q', -2)"
@@ -91,7 +91,7 @@
       "meaning": "FutexNode(next=None, futex=1) as written before clone: next=NULL | futex=1 (uint32) | 4 bytes of tail padding (zero)",
       "derived_from": [
         "python/rsyscall/linux/futex.py:23-32",
-        "python/rsyscall/tasks/clone.py:116",
+        "python/rsyscall/tasks/clone.py:113",
         "python/ffibuilder.py:1349-1356"
       ],
       "generator": "struct.pack('<QI4x', 0, 1)"
@@ -169,7 +169,7 @@
       "derived_from": [
         "python/rsyscall/sched.py:139-151",
         "python/rsyscall/tasks/clone.py:101-103",
-        "python/rsyscall/tasks/clone.py:63",
+        "python/rsyscall/tasks/clone.py:61",
         "python/rsyscall/tasks/persistent.py:291",
         "python/rsyscall/monitor.py:300-302",
         "python/rsyscall/handle/process.py:277-279"
