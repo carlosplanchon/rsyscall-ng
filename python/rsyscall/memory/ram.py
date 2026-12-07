@@ -85,51 +85,56 @@ class RAMTask:
 
 
     @t.overload
-    async def ptr(self, data: T_has_serializer) -> WrittenPointer[T_has_serializer]: ...
+    async def ptr(self, data: T_has_serializer, *, alignment: int=1) -> WrittenPointer[T_has_serializer]: ...
     @t.overload
-    async def ptr(self, data: T_pathlike) -> WrittenPointer[T_pathlike]: ...
+    async def ptr(self, data: T_pathlike, *, alignment: int=1) -> WrittenPointer[T_pathlike]: ...
     @t.overload
-    async def ptr(self, data: str) -> WrittenPointer[str]: ...
+    async def ptr(self, data: str, *, alignment: int=1) -> WrittenPointer[str]: ...
     @t.overload
-    async def ptr(self, data: t.Union[bytes]) -> WrittenPointer[bytes]: ...
+    async def ptr(self, data: t.Union[bytes], *, alignment: int=1) -> WrittenPointer[bytes]: ...
     async def ptr(self, data: t.Union[T_has_serializer, T_pathlike, str, bytes],
+                  *, alignment: int=1,
     ) -> t.Union[
         WrittenPointer[T_has_serializer],
         WrittenPointer[T_pathlike],
         WrittenPointer[str], WrittenPointer[bytes],
     ]:
-        "Take some serializable data and return a pointer in memory containing it."
+        """Take some serializable data and return a pointer in memory containing it.
+
+        The pointer is only byte-aligned unless `alignment` asks for more.
+
+        """
         if isinstance(data, HasSerializer):
             serializer = data.get_self_serializer(self)
             data_bytes = serializer.to_bytes(data)
             ptr: Pointer = await self.malloc_serializer(
-                serializer, len(data_bytes), type(data))
+                serializer, len(data_bytes), type(data), alignment)
             return await self._write_to_pointer(ptr, data, data_bytes)
         elif isinstance(data, os.PathLike):
             path_serializer = PathLikeSerializer(type(data))
             data_bytes = path_serializer.to_bytes(data)
-            ptr = await self.malloc_serializer(path_serializer, len(data_bytes), type(data))
+            ptr = await self.malloc_serializer(path_serializer, len(data_bytes), type(data), alignment)
             return await self._write_to_pointer(ptr, data, data_bytes)
         elif isinstance(data, str):
             str_serializer = StrSerializer()
             data_bytes = str_serializer.to_bytes(data)
-            ptr = await self.malloc_serializer(str_serializer, len(data_bytes), type(data))
+            ptr = await self.malloc_serializer(str_serializer, len(data_bytes), type(data), alignment)
             return await self._write_to_pointer(ptr, data, data_bytes)
         elif isinstance(data, bytes):
-            ptr = await self.malloc(bytes, len(data))
+            ptr = await self.malloc_serializer(BytesSerializer(), len(data), bytes, alignment)
             return await self._write_to_pointer(ptr, data, data)
         else:
             raise Exception("don't know how to serialize data passed to ptr", data)
 
     async def malloc_serializer(
-            self, serializer: Serializer[T], size: int, typ: t.Type[T],
+            self, serializer: Serializer[T], size: int, typ: t.Type[T], alignment: int=1,
     ) -> Pointer[T]:
         """Allocate a typed space in memory using an explicitly-specified Serializer.
 
         This is useful only in relatively niche situations.
 
         """
-        mapping, allocation = await self.allocator.malloc(size, alignment=1)
+        mapping, allocation = await self.allocator.malloc(size, alignment=alignment)
         try:
             return Pointer(mapping, serializer, allocation, typ)
         except:

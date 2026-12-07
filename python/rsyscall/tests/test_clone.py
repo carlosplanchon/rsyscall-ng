@@ -1,17 +1,32 @@
 from rsyscall.tests.trio_test_case import TrioTestCase
 from rsyscall.tests.utils import do_async_things
 from rsyscall.epoller import Epoller
+from rsyscall.handle import Task
+from rsyscall.memory.allocation_interface import AllocatorInterface, AllocationInterface
 from rsyscall.monitor import AsyncSignalfd
 
 from rsyscall.sched import CLONE
 from rsyscall.signal import SIG, Sigset
 from rsyscall.stdlib import mkdtemp
+from rsyscall.sys.mman import MemoryMapping
 from rsyscall.sys.signalfd import SignalfdSiginfo
 from rsyscall.sys.wait import CalledProcessError
 import gc
 import os
 import trio
 import typing as t
+
+class OddAllocator(AllocatorInterface):
+    "Puts a one-byte allocation before each allocation, so that none is aligned by luck"
+    def __init__(self, inner: AllocatorInterface) -> None:
+        self.inner = inner
+
+    async def malloc(self, size: int, alignment: int) -> t.Tuple[MemoryMapping, AllocationInterface]:
+        await self.inner.malloc(1, 1)  # left allocated: a few bytes, for one fork
+        return await self.inner.malloc(size, alignment)
+
+    def inherit(self, task: Task) -> AllocatorInterface:
+        return self.inner.inherit(task)
 
 class TestClone(TrioTestCase):
     async def asyncSetUp(self) -> None:
@@ -29,6 +44,25 @@ class TestClone(TrioTestCase):
             child = await self.child.fork()
             await do_async_things(self, child.epoller, child)
             await child.exit(0)
+
+    async def test_fork_with_odd_allocations(self) -> None:
+        """Fork while each allocation of the parent starts one byte past the previous one
+
+        The futex word that tells us when the child exits must be 4-byte aligned:
+        FUTEX_WAIT fails on a misaligned one, so the futex process exits at once and the
+        child's syscall connection is shut down as if the child had died.
+
+        """
+        allocator = self.child.task.allocator
+        self.child.task.allocator = OddAllocator(allocator)
+        try:
+            child = await self.child.fork()
+        finally:
+            self.child.task.allocator = allocator
+        # a futex process that fails has exited by now, and the shutdown has followed
+        await trio.sleep(0.1)
+        await do_async_things(self, child.epoller, child)
+        await child.exit(0)
 
     async def test_two_children_exec(self) -> None:
         """Start two child and exec in each of them.

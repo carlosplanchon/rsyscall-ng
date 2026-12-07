@@ -99,7 +99,8 @@ class TrioTestCase(unittest.TestCase):
                     exn = _unwrap_single(eg)
                     if exn is eg:
                         raise
-                    raise exn from None
+                    # hide the group, but keep the exception's own cause (`from None` would erase it)
+                    raise exn from exn.__cause__
 
 class Test(unittest.TestCase):
     def test_coro_warning(self) -> None:

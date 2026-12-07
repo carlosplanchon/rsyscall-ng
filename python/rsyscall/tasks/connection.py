@@ -11,7 +11,7 @@ out all at once.
 """
 from rsyscall._raw import ffi # type: ignore
 from dataclasses import dataclass
-from dneio import RequestQueue, reset, is_running_directly_under_trio, Future
+from dneio import RequestQueue, reset, is_running_directly_under_trio, Future, Continuation
 from rsyscall.epoller import AsyncFileDescriptor, AsyncReadBuffer
 from rsyscall.handle import Pointer, FileDescriptor
 from rsyscall.memory.span import to_span
@@ -19,6 +19,7 @@ from rsyscall.near.sysif import SyscallHangup, SyscallSendError, SyscallInterfac
 from rsyscall.struct import Struct, StructList
 from rsyscall.sys.socket import SHUT, MSG
 from rsyscall.sys.syscall import SYS
+import collections
 import logging
 import trio
 import typing as t
@@ -217,39 +218,87 @@ class SyscallConnection(SyscallInterface):
             self.loops_finished = True
 
     async def _run_requests_loop(self) -> None:
+        # Requests that came between the two halves of a transfer pair (see _pair_closer):
+        # they go out right after the pair, in their order, before anything queued later.
+        held: t.Deque[t.Tuple[t.Union[RsyscallSyscall, Write, Read, Barrier], Continuation]] = collections.deque()
         while True:
-            req, coro = await self.request_queue.get_one()
-            self.logger.debug("_run_requests: get_one: %s", req)
-            if isinstance(req, RsyscallSyscall):
-                syscall = req
-                try:
-                    await self.fd.send_all_bytes(syscall, MSG.NOSIGNAL)
-                except Exception as syscall_error:
-                    exn = SyscallSendError()
-                    exn.__cause__ = syscall_error
-                    coro.throw(exn)
-                else:
-                    self.logger.debug("forward_request: %s", syscall)
-                    self.response_queue.request_cb(syscall, coro)
-            elif isinstance(req, Write):
-                write = req
-                try:
-                    await self.fd.send_all_bytes(write.data, MSG.NOSIGNAL)
-                except Exception as syscall_error:
-                    exn = SyscallSendError()
-                    exn.__cause__ = syscall_error
-                    coro.throw(exn)
-                else:
-                    # once we've written the data, our job is done
-                    coro.send(None)
-            elif isinstance(req, Read):
-                read = req
-                # forward this read right on to the read coroutine
-                self.response_queue.request_cb(read, coro)
-            elif isinstance(req, Barrier):
-                self.response_queue.request_cb(req, coro)
+            req, coro = held.popleft() if held else await self.request_queue.get_one()
+            if not await self._send_request(req, coro):
+                # The connection is broken. If req opened a pair, its other half may never come
+                # here (a persistent connection can retry it on a new one), so don't wait for it.
+                continue
+            closes_pair = self._pair_closer(req)
+            if closes_pair is None:
+                continue
+            skipped = []
+            while True:
+                req, coro = held.popleft() if held else await self.request_queue.get_one()
+                if closes_pair(req):
+                    break
+                skipped.append((req, coro))
+            await self._send_request(req, coro)
+            held.extendleft(reversed(skipped))
+
+    def _pair_closer(self, req: t.Union[RsyscallSyscall, Write, Read, Barrier]) -> t.Optional[t.Callable[[object], bool]]:
+        """If this request opens a transfer pair, return the test for the request that closes it.
+
+        `write` queues a recvfrom on server_fd, then the Write that carries the bytes that
+        recvfrom takes in. `read` queues the Read that takes in the bytes that a sendto on
+        server_fd puts out, then that sendto. Nothing may be sent between the two halves.
+        Otherwise, for a write, the server takes that request in as data and runs the tail
+        of the data as a syscall; for a read, the response loop takes that request's
+        response in as the data being read.
+
+        Both halves are queued in one synchronous step, but a finalizer can still queue a
+        request between them. Pointer.__del__ frees memory, and freeing sends a madvise.
+        The garbage collector runs finalizers wherever it happens to run, even inside that
+        step.
+
+        """
+        if (isinstance(req, RsyscallSyscall) and req.number == SYS.recvfrom
+            and req.arg1 == self.server_fd.near):
+            return lambda other: isinstance(other, Write)
+        if isinstance(req, Read):
+            return lambda other: (isinstance(other, RsyscallSyscall) and other.number == SYS.sendto
+                                  and other.arg1 == self.server_fd.near)
+        return None
+
+    async def _send_request(self, req: t.Union[RsyscallSyscall, Write, Read, Barrier], coro: Continuation) -> bool:
+        "Put this request on the wire, or hand it to the response loop; return False if sending it failed"
+        self.logger.debug("_run_requests: get_one: %s", req)
+        if isinstance(req, RsyscallSyscall):
+            syscall = req
+            try:
+                await self.fd.send_all_bytes(syscall, MSG.NOSIGNAL)
+            except Exception as syscall_error:
+                exn = SyscallSendError()
+                exn.__cause__ = syscall_error
+                coro.throw(exn)
+                return False
             else:
-                raise RuntimeError("invalid request", req)
+                self.logger.debug("forward_request: %s", syscall)
+                self.response_queue.request_cb(syscall, coro)
+        elif isinstance(req, Write):
+            write = req
+            try:
+                await self.fd.send_all_bytes(write.data, MSG.NOSIGNAL)
+            except Exception as syscall_error:
+                exn = SyscallSendError()
+                exn.__cause__ = syscall_error
+                coro.throw(exn)
+                return False
+            else:
+                # once we've written the data, our job is done
+                coro.send(None)
+        elif isinstance(req, Read):
+            read = req
+            # forward this read right on to the read coroutine
+            self.response_queue.request_cb(read, coro)
+        elif isinstance(req, Barrier):
+            self.response_queue.request_cb(req, coro)
+        else:
+            raise RuntimeError("invalid request", req)
+        return True
 
     async def _run_responses(self) -> None:
         try:

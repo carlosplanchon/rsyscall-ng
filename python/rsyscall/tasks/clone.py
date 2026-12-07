@@ -107,7 +107,10 @@ async def clone_child_task(
     stack_value = loader.make_trampoline_stack(trampoline)
     stack_buf = await task.malloc(Stack, 4096)
     stack = await stack_buf.write_to_end(stack_value, alignment=16)
-    futex_pointer = await task.ptr(FutexNode(None, Int32(1)))
+    # FUTEX_WAIT fails with EINVAL on a futex word that is not 4-byte aligned (see futex(2)), so
+    # the futex process would exit at once, as if the child had died, and that shuts down the
+    # child's syscall connection. ptr only aligns to a byte unless asked to.
+    futex_pointer = await task.ptr(FutexNode(None, Int32(1)), alignment=ffi.alignof('struct futex_node'))
     # it's important to start the processes in this order, so that the process
     # process is the first process started; this is relevant in several
     # situations, including unshare(NEWPID) and manipulation of ns_last_pid
