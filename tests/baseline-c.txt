@@ -1,6 +1,6 @@
 # rsyscall test baseline. Format: <STATUS> <pytest nodeid> [ # <exception class>]
 # backend=c python=3.14 trio=0.34.0 pytest=9.1.1 isolation=one-process-per-test timeout=60s
-# 122 entries: PASS=120, SKIP=2, XFAIL=0, XPASS=0, FAIL=0, ERROR=0
+# 123 entries: PASS=121, SKIP=2, XFAIL=0, XPASS=0, FAIL=0, ERROR=0
 # collect_ignore=test_nix.py (needs a Nix store and the rsyscall._nixdeps closures)
 PASS python/rsyscall/tests/test_allocator.py::TestMisc::test_madvise
 PASS python/rsyscall/tests/test_benchmark.py::TestBenchmark::test_bench
@@ -14,6 +14,7 @@ PASS python/rsyscall/tests/test_clone.py::TestClone::test_async
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_check_in_nursery
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_exec
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_exit
+PASS python/rsyscall/tests/test_clone.py::TestClone::test_fork_with_odd_allocations
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_mkdtemp
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_nest_async
 PASS python/rsyscall/tests/test_clone.py::TestClone::test_nest_exec

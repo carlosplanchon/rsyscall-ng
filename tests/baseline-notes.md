@@ -15,11 +15,14 @@ the two `TestActivityFdHangup` tests of `test_epoller.py` and the eight tests of
 temporary-file cleanup in `test_ssh.py` joined on 2026-10-01; the eight tests of the fixes in
 `docs/spec/evolution-notes.md` ("Python-side defects noticed": `TestCloneCleanup` in
 `test_clone.py`, `test_child.py`, `test_environ.py` and `TestSSH::test_forwarder_reaped`) joined on
-2026-10-03, recorded on both backends with the same versions.)
+2026-10-03, recorded on both backends with the same versions; the regression test for the
+misaligned futex word, `TestClone::test_fork_with_odd_allocations`, joined on 2026-12-07, when both
+baselines were recorded again with the same Python packages on Linux 7.3.5-arch1-1 and OpenSSH
+10.6p2, and every other result stayed the same.)
 
 | Status | Count |
 |--------|-------|
-| PASS   | 120   |
+| PASS   | 121   |
 | SKIP   | 2     |
 | FAIL   | 0     |
 | ERROR  | 0     |
@@ -135,8 +138,8 @@ process group once it has exited; `make baseline` and `make wheel-test` go throu
   the C and the Rust helpers leave it alone), so the C oracle would die the same way; it passed
   only because its client happened to be at another phase of the epoll loop when it shut the
   connection down. `SyscallConnection.infallible_send` now requests the `sendto` with
-  `MSG_NOSIGNAL` (`python/rsyscall/tasks/connection.py:186`), which servers execute verbatim.
-- Collection yields 122 tests on this machine: 80 from the core modules (78 `def test_`
+  `MSG_NOSIGNAL` (`python/rsyscall/tasks/connection.py:187`), which servers execute verbatim.
+- Collection yields 123 tests on this machine: 81 from the core modules (79 `def test_`
   functions, plus two because `test_clone.py` defines two classes that inherit the same test
   methods) and 42 from `test_stub.py` (3), `test_stdinboot.py` (3), `test_persistent.py` (8),
   `test_ssh.py` (18), `test_fuse.py` (2) and `test_net.py` (8).
