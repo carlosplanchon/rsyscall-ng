@@ -125,16 +125,16 @@ process. The unmodified upstream C is still built locally, only as a
       behaviour unspecified)
 - [x] PEP 517 packaging: `pip install .` and `make wheel` build an abi3 wheel
       that bundles the Rust native side (`rsyscall/_native`); `make wheel-test`
-      checks the installed wheel against the recorded baseline on CPython 3.12,
-      3.13 and 3.14, and `make sdist-test` does the same for a wheel built from
-      the sdist outside the repository
+      checks the installed wheel against the recorded baseline on CPython 3.12
+      to 3.15, and `make sdist-test` does the same for a wheel built from the
+      sdist outside the repository
 - [x] bootstrap helpers decoupled from Nix: `rsyscall.tasks.{stub,stdin_bootstrap,ssh}`
       take them from `rsyscall._native` and OpenSSH from `PATH`; `test_stub`,
       `test_stdinboot`, `test_persistent` and `test_ssh` are in the baseline, so the
       differential test covers the helper executables
 - [x] continuous integration on GitHub-hosted Ubuntu 24.04 runners: crate
       tests, the differential C-vs-Rust baseline recorded on the runner, and the
-      wheel and the sdist tested on CPython 3.12 to 3.14
+      wheel tested on CPython 3.12 to 3.15, the sdist on 3.12
 - [x] runnable examples (`examples/`), run by `make examples` and the CI against
       both backends, and an API reference generated with pdoc and published to
       GitHub Pages for every release
@@ -208,7 +208,7 @@ make wheel              # dist/rsyscall_ng-*.whl, abi3 (CPython 3.12+), from a c
 make wheel-manylinux    # check it (auditwheel, abi3audit) and retag it as manylinux_2_17 (uvx)
 make wheel-test         # install the newest wheel into .venv-wheel and exercise it from /tmp:
                         # import, bundled helpers, smoke test, test-suite vs tests/baseline-rust.txt
-RSYSCALL_WHEEL_PYTHON=3.12 make wheel-test   # the same on another interpreter (3.12, 3.13, 3.14)
+RSYSCALL_WHEEL_PYTHON=3.12 make wheel-test   # the same on another interpreter (3.12 to 3.15)
 make sdist              # source distribution: python/ plus the native/ sources and docs/spec/
 make sdist-test         # unpack it outside the repository, build a wheel as pip would
                         # (isolated PEP 517 build, cargo included) and test it like wheel-test
@@ -216,11 +216,13 @@ make sdist-test         # unpack it outside the repository, build a wheel as pip
 
 The wheel is tagged `cp312-abi3`: the cffi extension uses only the stable ABI
 (`abi3audit` finds no violation), so one wheel serves every CPython from 3.12 on.
-Both the wheel and a wheel built from the sdist give the recorded baseline's
-per-test results on 3.12, 3.13 and 3.14. Building from the sdist needs, on the
-installing machine, cargo with Rust 1.88 or newer (the first release with naked
-functions; 1.87 fails), a C compiler and the Python headers (`python3-dev` on
-Debian and Ubuntu).
+`setup.py` keeps the extension's plain `.abi3.so` suffix even when the wheel is
+built on CPython 3.15, whose own stable-ABI suffix (`.abi3-x86_64-linux-gnu.so`)
+3.12 to 3.14 cannot import. Both the wheel and a wheel built from the sdist give
+the recorded baseline's per-test results on 3.12, 3.13, 3.14 and 3.15. Building
+from the sdist needs, on the installing machine, cargo with Rust 1.88 or newer
+(the first release with naked functions; 1.87 fails), a C compiler and the
+Python headers (`python3-dev` on Debian and Ubuntu).
 
 `rsyscall._native.helper(name)` returns the path of a bundled helper executable
 (or of the one under `RSYSCALL_LIBEXEC_DIR`, when set) and `library_path()` the
@@ -268,9 +270,9 @@ restriction on unprivileged user namespaces, which the test-suite creates.
   job.
 - **dist** builds the manylinux abi3 wheel, checked by auditwheel and
   abi3audit, and the sdist, and uploads them as the `dist` artifact.
-- **test-dist** installs the wheel on CPython 3.12, 3.13 and 3.14, and a wheel
-  built from the sdist, and compares each one's per-test results with the Rust
-  baseline recorded by the differential job.
+- **test-dist** installs the wheel on CPython 3.12, 3.13, 3.14 and 3.15, and a
+  wheel built from the sdist, and compares each one's per-test results with the
+  Rust baseline recorded by the differential job.
 
 Actions are pinned to commit SHAs, with the release named in a comment.
 

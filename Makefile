@@ -22,7 +22,7 @@ help:
 	@echo "  wheel            build the wheel (bundles the Rust native side) into dist/"
 	@echo "  wheel-manylinux  check the wheel (auditwheel, abi3audit) and retag it as manylinux_2_17 (uvx)"
 	@echo "  wheel-test       install the newest wheel into a throwaway venv and exercise it away from the source tree"
-	@echo "                   (RSYSCALL_WHEEL_PYTHON=3.12|3.13|3.14 selects the interpreter; default 3.14)"
+	@echo "                   (RSYSCALL_WHEEL_PYTHON=3.12|3.13|3.14|3.15 selects the interpreter; default 3.14)"
 	@echo "  sdist            build the source distribution into dist/"
 	@echo "  sdist-test       build a wheel from the sdist outside the repository, as pip would (cargo included), and test it like wheel-test"
 	@echo "  clean-venv       remove both venvs and in-tree build artifacts"

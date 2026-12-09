@@ -6,8 +6,8 @@
 #                 reimplementation (tests/baseline-notes.md). It also runs the examples against
 #                 both backends and checks that the API reference builds (docs.yml publishes it).
 #   dist          Builds the abi3 manylinux wheel (auditwheel, abi3audit) and the sdist.
-#   test-dist     Installs the wheel on CPython 3.12, 3.13 and 3.14, and a wheel built from the
-#                 sdist the way pip would, and compares their per-test results with the Rust
+#   test-dist     Installs the wheel on CPython 3.12, 3.13, 3.14 and 3.15, and a wheel built from
+#                 the sdist the way pip would, and compares their per-test results with the Rust
 #                 baseline recorded on the runner.
 #
 # The baselines are recorded on the runner. The committed ones describe the development machine
@@ -152,6 +152,7 @@ jobs:
           - { dist: wheel, python: "3.12" }
           - { dist: wheel, python: "3.13" }
           - { dist: wheel, python: "3.14" }
+          - { dist: wheel, python: "3.15" }
           - { dist: sdist, python: "3.12" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

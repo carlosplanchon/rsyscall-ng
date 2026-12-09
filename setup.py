@@ -18,6 +18,7 @@ Nobody runs this file directly; the PEP 517 backend (setuptools.build_meta) does
 """
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -71,6 +72,12 @@ class build_py(_build_py):
 
 
 class build_ext(_build_ext):
+    def get_ext_filename(self, fullname):
+        # CPython 3.15 puts the multiarch tuple in the stable-ABI suffix (.abi3-x86_64-linux-gnu.so) and
+        # setuptools uses it whatever py_limited_api targets, but 3.12 to 3.14 import only .abi3.so: keep
+        # the plain suffix, which every CPython the cp312-abi3 wheel claims can import.
+        return re.sub(r"\.abi3-[^./]+\.so$", ".abi3.so", super().get_ext_filename(fullname))
+
     def run(self):
         # Editable installs may build the extension without build_py; the library must
         # exist in native/target/release before the extension is linked against it.

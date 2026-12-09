@@ -10,7 +10,9 @@ class AT(enum.IntFlag):
 
     """
     NONE = 0
-    FDCWD = lib.AT_FDCWD
+    # Not a flag but the special dirfd -100. A member must not hold it: since Python 3.15 a negative
+    # value in a Flag is read as the inversion of the defined bits (here 0x1700), not as -100.
+    FDCWD = enum.nonmember(lib.AT_FDCWD)
     REMOVEDIR = lib.AT_REMOVEDIR
     "When passed to `FileDescriptor.unlinkat`, remove directories instead of linking files."
     EMPTY_PATH = lib.AT_EMPTY_PATH
