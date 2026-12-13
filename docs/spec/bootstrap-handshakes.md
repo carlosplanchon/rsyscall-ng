@@ -11,31 +11,31 @@ speaks `wire-protocol.md` on the syscall socket and obeys `native-abi.md`.
 
 **Fixed-layout struct.** The client reads a describe struct by taking exactly `sizeof` bytes off
 the data socket and copying them into a cdata of that type, so the receiver sees the native
-x86-64 layout, padding included (`python/rsyscall/epoller.py:744-757`). A sender MUST write the
+x86-64 layout, padding included (`python/rsyscall/epoller.py:752-765`). A sender MUST write the
 struct as its exact in-memory image with the sizes 56 (`struct rsyscall_bootstrap`), 64
 (`struct rsyscall_stdin_bootstrap`) and 80 (`struct rsyscall_unix_stub`) of
 `abi-layouts.generated.md` (`python/ffibuilder.py:1261-1288`); padding bytes SHOULD be zero and
-MUST be ignored by the receiver (`python/rsyscall/epoller.py:744-757`). Field values are read with
+MUST be ignored by the receiver (`python/rsyscall/epoller.py:752-765`). Field values are read with
 the cdef types: `int` fields are signed 32-bit, `size_t`/`uint64_t` fields 64-bit, pointers 64-bit
 (`python/ffibuilder.py:1261-1288`).
 
 **Length-prefixed string.** A string is a `size_t` (8 bytes, native byte order, so little-endian)
 byte count followed by exactly that many bytes; nothing is stripped, so the bytes MUST NOT include
-a NUL terminator (`python/rsyscall/epoller.py:769-776`). The client splits environment entries on
+a NUL terminator (`python/rsyscall/epoller.py:777-784`). The client splits environment entries on
 the first `=` and decodes both halves with `os.fsdecode`; an entry without `=` makes the client
-raise, so every envp entry MUST contain `=` (`python/rsyscall/epoller.py:785-801`). Vector
+raise, so every envp entry MUST contain `=` (`python/rsyscall/epoller.py:793-809`). Vector
 `lp_string` shows `PATH=/bin`.
 
 **Counts.** Array counts are never on the wire: the number of strings to read comes from the struct
 fields `envp_count` and `argc`, whatever the docstring of `read_length_prefixed_array` says
-(`python/rsyscall/epoller.py:778-783`, `python/rsyscall/tasks/ssh.py:267`,
+(`python/rsyscall/epoller.py:786-791`, `python/rsyscall/tasks/ssh.py:267`,
 `python/rsyscall/tasks/stdin_bootstrap.py:99`, `python/rsyscall/tasks/stub.py:140-142`). A
 sender MUST write exactly `argc` then `envp_count` strings, in that order, and MUST NOT prefix the
-arrays with a count (`python/rsyscall/epoller.py:778-783`).
+arrays with a count (`python/rsyscall/epoller.py:786-791`).
 
 **Line-oriented text.** Where the client reads lines it splits on `\n` and strips only that byte,
-comparing the rest verbatim (`python/rsyscall/epoller.py:803-826`, `python/rsyscall/tasks/ssh.py:201-204`).
-A line MUST end with exactly one `\n` and MUST NOT contain `\r` (`python/rsyscall/epoller.py:821-826`).
+comparing the rest verbatim (`python/rsyscall/epoller.py:811-834`, `python/rsyscall/tasks/ssh.py:201-204`).
+A line MUST end with exactly one `\n` and MUST NOT contain `\r` (`python/rsyscall/epoller.py:829-834`).
 
 **The client's SCM_RIGHTS message.** Every fd transfer from the client is one `sendmsg` with a
 single 1-byte iovec whose content is uninitialised memory, and one control message
@@ -168,7 +168,7 @@ socket as `infd` and `outfd` (`python/rsyscall/tasks/ssh.py:281-286`, `wire-prot
 
 The environment entries MUST be the process's own environment, each `KEY=value`, verbatim
 (`python/rsyscall/tasks/ssh.py:267`, `python/rsyscall/tasks/ssh.py:306`,
-`python/rsyscall/epoller.py:785-801`). File descriptors 0, 1 and 2 are taken by the client as the
+`python/rsyscall/epoller.py:793-809`). File descriptors 0, 1 and 2 are taken by the client as the
 process's stdin, stdout and stderr, so the `rsyscall`-mode process MUST leave them as inherited
 from `sshd` (`python/rsyscall/tasks/ssh.py:307-309`). The client assumes an empty signal mask ("we
 assume ssh zeroes the sigmask before starting us", `python/rsyscall/tasks/ssh.py:290`), so the
@@ -252,7 +252,7 @@ so the stub's argv is `[<bin>, <wrapper $0>, <user arguments>...]`. The stub MUS
 complete argv including `argv[0]` (`argc` entries); the client drops the first entry itself and
 returns the rest (`python/rsyscall/tasks/stub.py:111-114`, `python/rsyscall/tasks/stub.py:140-141`).
 Arguments MUST be reported verbatim, including empty strings (`python/rsyscall/tasks/stub.py:140-141`,
-`python/rsyscall/epoller.py:769-776`).
+`python/rsyscall/epoller.py:777-784`).
 
 **Listener and connection.** The client listens with an `AF_UNIX` `SOCK_STREAM|SOCK_NONBLOCK`
 socket bound to the path and `listen(10)` (`python/rsyscall/tasks/stub.py:78-84`). The stub MUST

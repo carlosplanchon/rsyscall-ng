@@ -18,7 +18,7 @@ implementation MUST target x86-64 Linux with 8-byte `long`, `size_t` and pointer
 
 Describe structs written by a helper executable (`bootstrap-handshakes.md`) are parsed by the
 client with its own `ffi`, i.e. with the layout of the client's host
-(`python/rsyscall/epoller.py:744-757`, `python/rsyscall/tasks/ssh.py:265`,
+(`python/rsyscall/epoller.py:752-765`, `python/rsyscall/tasks/ssh.py:265`,
 `python/rsyscall/tasks/stdin_bootstrap.py:98`, `python/rsyscall/tasks/stub.py:139`), so a
 helper executable MUST produce the x86-64 layouts of `abi-layouts.generated.md` even when it runs
 on another host (`python/rsyscall/tasks/ssh.py:263-267`). All integers on the wire and in memory

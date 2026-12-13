@@ -71,10 +71,10 @@ here is a requirement; the requirements are in `wire-protocol.md`, `native-abi.m
   (`python/rsyscall/tasks/stdin_bootstrap.py:87`, `python/rsyscall/tasks/stub.py:128`,
   `python/rsyscall/tasks/persistent.py:324`). Initialising it to 0 costs nothing.
 - Array counts live in struct fields while the docstring of `read_length_prefixed_array` describes
-  a count on the wire (`python/rsyscall/epoller.py:778-783`). Either the docstring or the
+  a count on the wire (`python/rsyscall/epoller.py:786-791`). Either the docstring or the
   encoding could change; putting counts on the wire would make the strings self-describing.
 - `read_length_prefixed_string` swallows an `EOFError` raised while reading the bytes of a string:
-  the `except` block sets the message but does not re-raise (`python/rsyscall/epoller.py:772-776`).
+  the `except` block sets the message but does not re-raise (`python/rsyscall/epoller.py:780-784`).
   A truncated describe therefore surfaces as a confusing later error instead of an `EOFError`.
 - The `stub.py` module docstring used to name the environment variable `RSYSCALL_UNIX_STUB_SOCK`
   while the code sets `RSYSCALL_UNIX_STUB_SOCK_PATH` (`python/rsyscall/tasks/stub.py:97`); the
@@ -111,7 +111,7 @@ here is a requirement; the requirements are in `wire-protocol.md`, `native-abi.m
   packaging step the repository's `pyproject.toml` declares it as the optional extra `net`.
 - The loop of a root epoller retried a `SyscallHangup` from `epoll_wait`, but not one from the
   `epoll_ctl` calls that move the registration of the activity fd to the connection made by a
-  reconnection (`python/rsyscall/epoller.py:166-192`). The loop makes those calls lazily, once
+  reconnection (`python/rsyscall/epoller.py:166-201`). The loop makes those calls lazily, once
   the previous `epoll_wait` returns, so they can still be in flight when the client asks the
   persistent process to `exit`. The hangup then escaped the loop into the coroutine that
   delivered it, the connection's response reader, and on through the local epoller into the
@@ -120,6 +120,20 @@ here is a requirement; the requirements are in `wire-protocol.md`, `native-abi.m
   those calls too, and counts a retried `DEL` that fails with `ENOENT`, or a retried `ADD` that
   fails with `EEXIST`, as done; `python/rsyscall/tests/test_epoller.py` loses each response on
   purpose (`TestActivityFdHangup`). The requests a server receives are unchanged.
+- The same loop also retried a `SyscallHangup` from the read of the events that `epoll_wait`
+  returned, but by then `epoll_wait` had consumed the buffer it was passed, so the retry failed
+  with `UseAfterFreeError` (`python/rsyscall/epoller.py:191-201`). That error ends the loop, which
+  closes its request queue with it. Until the loop has read its first events, the coroutine that
+  drains the activity fd is still waiting in that queue, and it re-raised the error out of the
+  close (`python/rsyscall/epoller.py:176-183`), which stopped the trio system task as above.
+  `test_persistent.py::TestPersistent::test_no_make_persistent` kills a persistent process right
+  after `clone_persistent`, while its new root epoller may be reading its first events. It hung
+  that way once in CI, in the Rust baseline on 2026-12-13, the only such failure in the 47 runs
+  since 2026-09-30, and locally in 6 of 320 runs with the C oracle and 4 of 320 with the Rust side
+  (eight runs at a time). The loop now rebuilds the buffer before anything can retry, and the
+  coroutine ends quietly when the queue closes; another 320 runs on each backend then all passed.
+  `TestEventsReadHangup` in `python/rsyscall/tests/test_epoller.py` loses that read on purpose,
+  with the process alive and with it gone. The requests a server receives are unchanged.
 - `Allocation.free` returns the whole pages that a freed allocation leaves empty with
   `MADV_REMOVE`, a request sent through the freeing task's connection without waiting for it
   (`python/rsyscall/memory/allocator.py:171-205`). Every task in an address space shares the

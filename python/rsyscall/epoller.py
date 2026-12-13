@@ -174,8 +174,13 @@ class EpollWaiter:
                     activity_fd_number = self.allocate_number(int(activity_fd))
                     # start up a coroutine to consume events from the activity_fd
                     async def devnull(activity_fd_number=activity_fd_number):
-                        while True:
-                            await self.queue.request(activity_fd_number)
+                        try:
+                            while True:
+                                await self.queue.request(activity_fd_number)
+                        except Exception:
+                            # the queue closed with this loop's final exception; raising it here
+                            # would raise it out of queue.close, through whatever resumed this loop
+                            pass
                     reset(devnull())
                     activity_event = await self.epfd.task.ptr(EpollEvent(activity_fd_number,
                         # not edge triggered; we don't want to block if there's anything that can be read.
@@ -185,7 +190,11 @@ class EpollWaiter:
                     registered_activity_fd = activity_fd
                 # a root epoller blocks here until an fd is ready, the activity fd included
                 valid_events_buf, rest = await self.epfd.epoll_wait(input_buf, self.timeout)
-                received_events = await valid_events_buf.read()
+                try:
+                    received_events = await valid_events_buf.read()
+                finally:
+                    # epoll_wait consumed input_buf; a retry after a hangup in read needs it back
+                    input_buf = valid_events_buf + rest
             except SyscallHangup:
                 # retry, registration of the activity fd included, to support rsyscall.tasks.persistent,
                 # as documented there; for non-persistent tasks the retry fails with a SyscallSendError.
@@ -193,7 +202,6 @@ class EpollWaiter:
             except Exception as wait_error:
                 final_exn = wait_error
                 break
-            input_buf = valid_events_buf + rest
             for num, cb in self.queue.fetch_any():
                 number_to_cb[num] = cb
             for event in received_events:

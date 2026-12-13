@@ -18,11 +18,12 @@ temporary-file cleanup in `test_ssh.py` joined on 2026-10-01; the eight tests of
 2026-10-03, recorded on both backends with the same versions; the regression test for the
 misaligned futex word, `TestClone::test_fork_with_odd_allocations`, joined on 2026-12-07, when both
 baselines were recorded again with the same Python packages on Linux 7.3.5-arch1-1 and OpenSSH
-10.6p2, and every other result stayed the same.)
+10.6p2, and every other result stayed the same; the two `TestEventsReadHangup` tests of
+`test_epoller.py` joined on 2026-12-13, recorded on both backends with the same versions.)
 
 | Status | Count |
 |--------|-------|
-| PASS   | 121   |
+| PASS   | 123   |
 | SKIP   | 2     |
 | FAIL   | 0     |
 | ERROR  | 0     |
@@ -110,6 +111,11 @@ process group once it has exited; `make baseline` and `make wheel-test` go throu
   percent of runs of the tests that give a child a root epoller. It is fixed (see
   `docs/spec/evolution-notes.md`, "Python-side defects noticed"). The CI uploads the per-test
   logs of a failed distribution test, so a recurrence would keep its traceback.
+- `test_persistent.py::TestPersistent::test_no_make_persistent` hung once until pytest-timeout,
+  in the CI's Rust baseline on 2026-12-13, with `UseAfterFreeError` in the root epoller of the
+  persistent process; locally it hung in 10 of 640 runs, on both backends. It was a race in the
+  epoller's retry after a hangup, now fixed (see `docs/spec/evolution-notes.md`, "Python-side
+  defects noticed").
 - `python/rsyscall/unistd/exec.py::_execveat` references `AT.FDCWD` without importing
   `AT` (upstream bug, unreachable in the suite; left untouched).
 - `rsyscall.linux.rtnetlink` imports `pyroute2`, which the upstream `setup.py` did not
@@ -139,7 +145,7 @@ process group once it has exited; `make baseline` and `make wheel-test` go throu
   only because its client happened to be at another phase of the epoll loop when it shut the
   connection down. `SyscallConnection.infallible_send` now requests the `sendto` with
   `MSG_NOSIGNAL` (`python/rsyscall/tasks/connection.py:187`), which servers execute verbatim.
-- Collection yields 123 tests on this machine: 81 from the core modules (79 `def test_`
+- Collection yields 125 tests on this machine: 83 from the core modules (81 `def test_`
   functions, plus two because `test_clone.py` defines two classes that inherit the same test
   methods) and 42 from `test_stub.py` (3), `test_stdinboot.py` (3), `test_persistent.py` (8),
   `test_ssh.py` (18), `test_fuse.py` (2) and `test_net.py` (8).

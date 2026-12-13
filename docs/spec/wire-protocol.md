@@ -95,7 +95,7 @@ The server loop is: read one request, execute it, write its response, repeat.
 
 **Framing.** The client writes each request with `send_all`, which retries partial sends, so a
 request MAY arrive in several pieces and two requests MAY arrive in one piece
-(`python/rsyscall/epoller.py:595-611`, `python/rsyscall/tasks/connection.py:272`). The server
+(`python/rsyscall/epoller.py:603-619`, `python/rsyscall/tasks/connection.py:272`). The server
 MUST read exactly 56 bytes per request, accumulating short reads until the whole struct has
 arrived (`python/rsyscall/tasks/connection.py:35-39`, `python/rsyscall/tasks/connection.py:49-51`).
 
@@ -135,7 +135,7 @@ this sequencing (`python/rsyscall/near/sysif.py:105-108`,
 **Blocking syscalls.** A blocking syscall such as `epoll_wait` or `waitid` blocks the whole loop;
 that is intended, because the client registers the syscall socket itself on the epoll instance of
 that process so that a blocked `epoll_wait` returns when more requests arrive
-(`python/rsyscall/epoller.py:62-70`, `python/rsyscall/epoller.py:176-185`). The server MUST NOT
+(`python/rsyscall/epoller.py:62-70`, `python/rsyscall/epoller.py:176-190`). The server MUST NOT
 impose timeouts, retry or interrupt syscalls on its own: cancellation is the client's business and
 is done with signals, whose `EINTR` result is simply returned (`python/rsyscall/near/sysif.py:81-86`).
 
@@ -267,7 +267,7 @@ The server MUST therefore preserve all of the following (`python/rsyscall/near/s
 The server MUST NOT coalesce, delay or batch responses waiting for further requests
 (`python/rsyscall/tasks/connection.py:142-154`); it MAY write each response with a separate
 `write`, since the client reads from a buffer that tolerates any fragmentation or coalescing of the
-incoming stream (`python/rsyscall/epoller.py:719-742`).
+incoming stream (`python/rsyscall/epoller.py:727-750`).
 
 Rationale: Observed (black-box): `strace -f -x -s 64 -e trace=read,recvfrom,write,sendto,sendmsg,recvmsg,clone,clone3,futex,kill,tgkill,tkill,exit,exit_group,shutdown -o hello.strace .venv/bin/python scripts/hello.py`
 shows the client sending a long run of memory writes back to back and then reading 70 responses
@@ -280,13 +280,13 @@ rsyscall server to receive syscalls, and when this fd is readable, it means ther
 read" (`python/rsyscall/tasks/connection.py:104-111`, `python/rsyscall/near/sysif.py:134-145`).
 In every process other than the local one, the client registers this fd, level-triggered, on that
 process's epoll instance so that a blocked `epoll_wait` returns when requests are pending
-(`python/rsyscall/epoller.py:62-70`, `python/rsyscall/epoller.py:176-185`). The server MUST keep
+(`python/rsyscall/epoller.py:62-70`, `python/rsyscall/epoller.py:176-190`). The server MUST keep
 the invariant "`infd` readable if and only if unread requests exist": it MUST NOT hold request
 bytes in user space (§3), and it MUST NOT read `infd` except to fetch the next request or to
 execute a client-requested `recvfrom` (`python/rsyscall/tasks/connection.py:165-168`).
 
 Python-side behaviour: the registration uses `EPOLL.IN|EPOLL.RDHUP|EPOLL.PRI|EPOLL.ERR|EPOLL.HUP`
-(`python/rsyscall/epoller.py:180-184`), so a hangup of the syscall socket also wakes the
+(`python/rsyscall/epoller.py:185-189`), so a hangup of the syscall socket also wakes the
 `epoll_wait`.
 
 ## 10. Termination
@@ -364,7 +364,7 @@ Python-side behaviour: the persistent client retries a request that failed with
 memory read on `BrokenPipeError` (`python/rsyscall/tasks/persistent.py:10-14`,
 `python/rsyscall/tasks/persistent.py:198-260`); it never retries after `SyscallHangup`
 (`python/rsyscall/tasks/persistent.py:12-14`). The process-local `epoll_wait` loop retries once
-after a `SyscallHangup` to support reconnection (`python/rsyscall/epoller.py:186-192`).
+after a `SyscallHangup` to support reconnection (`python/rsyscall/epoller.py:191-201`).
 
 Python-side behaviour: the class docstring speaks of batching requests
 (`python/rsyscall/tasks/connection.py:7-9`), but each request is sent with its own `send_all`

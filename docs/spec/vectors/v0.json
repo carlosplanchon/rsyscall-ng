@@ -239,8 +239,8 @@
       "hex": "09 00 00 00 00 00 00 00 | 50 41 54 48 3d 2f 62 69 6e",
       "meaning": "a length-prefixed string as read by the client: u64 little-endian byte count | the bytes, no NUL terminator",
       "derived_from": [
-        "python/rsyscall/epoller.py:769-776",
-        "python/rsyscall/epoller.py:785-801"
+        "python/rsyscall/epoller.py:777-784",
+        "python/rsyscall/epoller.py:793-809"
       ],
       "generator": "struct.pack('<Q', 9) + b'PATH=/bin'"
     },

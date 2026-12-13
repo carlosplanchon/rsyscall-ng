@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 from rsyscall.tests.trio_test_case import TrioTestCase
-from rsyscall import FileDescriptor, Pointer
+from rsyscall import FileDescriptor, Pointer, Process
 from rsyscall.epoller import *
 import trio
 import outcome
 
 from rsyscall.tests.utils import do_async_things
-from rsyscall.near.sysif import SyscallInterface, Syscall, SyscallHangup
+from rsyscall.near.sysif import SyscallInterface, Syscall, SyscallHangup, SyscallSendError
 from rsyscall.sys.syscall import SYS
-from rsyscall.sys.epoll import EPOLL_CTL
+from rsyscall.sys.epoll import EPOLL, EPOLL_CTL
 from rsyscall.fcntl import O
+from rsyscall.unistd import Pipe
+from rsyscall.unistd.credentials import _getpid
 from dneio import RequestQueue, reset, Continuation
 import typing as t
 
@@ -168,3 +170,91 @@ class TestActivityFdHangup(TrioTestCase):
 
     async def test_lose_add(self) -> None:
         await self.lose_response(EPOLL_CTL.ADD, of_new_fd=True)
+
+async def wait_for_event(self: TrioTestCase, epoller: Epoller, process: Process) -> None:
+    "Read from an empty pipe, so that the read can only finish on an event from the epoller"
+    pipe = await (await process.task.pipe(await process.task.malloc(Pipe), O.NONBLOCK)).read()
+    rfd = await AsyncFileDescriptor.make(epoller, pipe.read)
+    async with trio.open_nursery() as nursery:
+        @nursery.start_soon
+        async def read() -> None:
+            self.assertEqual(await rfd.read_some_bytes(), b"x")
+        while rfd.epolled.status.mask & EPOLL.IN:  # until the read has got EAGAIN
+            await trio.sleep(0.001)
+        await pipe.write.write(await process.ptr(b"x"))
+    await rfd.close()
+    await pipe.write.close()
+
+class LoseEventsReadSysif(SyscallInterface):
+    """Forward to `sysif`, but lose the read of the events that the first epoll_wait returned:
+    the read raises SyscallHangup, as if the connection broke between epoll_wait's response and
+    the transfer of the events. With `dead`, every later call fails with SyscallSendError, as
+    for a process killed at that moment.
+
+    """
+    def __init__(self, sysif: SyscallInterface, dead: bool=False) -> None:
+        self.sysif = sysif
+        self.dead = dead
+        self.events: t.Optional[t.SupportsInt] = None
+        self.lost = 0
+        self.broken = False
+
+    async def syscall(self, number: SYS, arg1=0, arg2=0, arg3=0, arg4=0, arg5=0, arg6=0) -> int:
+        if self.broken:
+            raise SyscallSendError()
+        ret = await self.sysif.syscall(number, arg1, arg2, arg3, arg4, arg5, arg6)
+        if number == SYS.epoll_wait and self.events is None:
+            self.events = arg2
+        return ret
+
+    async def read(self, src: Pointer) -> bytes:
+        if self.broken:
+            raise SyscallSendError()
+        if not self.lost and self.events is not None and src.near == self.events:
+            self.lost += 1
+            self.broken = self.dead
+            raise SyscallHangup()
+        return await self.sysif.read(src)
+
+    async def write(self, dest: Pointer, data: bytes) -> None:
+        if self.broken:
+            raise SyscallSendError()
+        await self.sysif.write(dest, data)
+
+    async def barrier(self) -> None:
+        await self.sysif.barrier()
+
+    async def close_interface(self) -> None:
+        await self.sysif.close_interface()
+
+    def get_activity_fd(self) -> t.Optional[FileDescriptor]:
+        return self.sysif.get_activity_fd()
+
+class TestEventsReadHangup(TrioTestCase):
+    """A SyscallHangup while a root epoller reads the events that epoll_wait returned is retried
+    like one from epoll_wait itself. Before, the retry passed epoll_wait the buffer that the
+    previous epoll_wait had consumed, which ended the loop with UseAfterFreeError, and the coroutine
+    draining the activity fd raised that out of the loop and stopped the local event loop."""
+    async def test_retry(self) -> None:
+        process = await self.process.fork()
+        sysif = LoseEventsReadSysif(process.task.sysif)
+        process.task.sysif = sysif
+        epoller = await Epoller.make_root(process.task)
+        # the syscalls of wait_for_event wake the child's epoll_wait; the first events are lost
+        await wait_for_event(self, epoller, process)
+        self.assertEqual(sysif.lost, 1)
+
+    async def test_dead(self) -> None:
+        "If the process is gone, its root epoller stops, and the local event loop keeps running"
+        process = await self.process.fork()
+        sysif = LoseEventsReadSysif(process.task.sysif, dead=True)
+        process.task.sysif = sysif
+        epoller = await Epoller.make_root(process.task)
+        # each syscall wakes the child's epoll_wait, once the epoller has sent it
+        for _ in range(100):
+            if sysif.lost:
+                break
+            await _getpid(sysif.sysif)
+            await trio.sleep(0.01)
+        self.assertEqual(sysif.lost, 1)
+        await wait_for_event(self, self.process.epoller, self.process)

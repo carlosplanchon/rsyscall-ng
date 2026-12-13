@@ -154,7 +154,7 @@ def pure_vectors() -> list[dict]:
             f"struct.pack('<Qii', {16 + 4 * len(fds)}, 1, 1) + struct.pack('<{len(fds)}i', {', '.join(map(str, fds))})")
     add("lp_string", [struct.pack("<Q", 9), b"PATH=/bin"],
         "a length-prefixed string as read by the client: u64 little-endian byte count | the bytes, no NUL terminator",
-        ["python/rsyscall/epoller.py:769-776", "python/rsyscall/epoller.py:785-801"],
+        ["python/rsyscall/epoller.py:777-784", "python/rsyscall/epoller.py:793-809"],
         "struct.pack('<Q', 9) + b'PATH=/bin'")
     d = struct.pack(FMT_DESCRIBE_STDIN, *SYMBOLS, PID, 3, 4, -1, 5, 2)
     add("describe_stdin", [d[0:32], d[32:36], d[36:40], d[40:44], d[44:48], d[48:52], d[52:56], d[56:64]],
