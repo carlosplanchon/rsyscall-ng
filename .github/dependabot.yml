@@ -1,5 +1,7 @@
 # Dependabot configuration for rsyscall-ng.
 # Keeps the GitHub Actions and the Rust test dependencies up to date.
+# New releases wait a week first, since a compromised release is usually caught
+# within days. Security updates do not wait.
 # https://docs.github.com/code-security/dependabot/dependabot-version-updates
 #
 # The Python dependencies are not listed here on purpose: pyproject.toml only declares lower
@@ -13,6 +15,8 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
@@ -24,6 +28,8 @@ updates:
     directory: "/native"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     groups:
       cargo:
         patterns:

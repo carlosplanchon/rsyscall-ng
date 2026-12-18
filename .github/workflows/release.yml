@@ -26,7 +26,8 @@ defaults:
 jobs:
   ci:
     name: CI on the release tag
-    uses: ./.github/workflows/ci.yml
+    # $/ is this same repository, at the same commit as this workflow.
+    uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
 
